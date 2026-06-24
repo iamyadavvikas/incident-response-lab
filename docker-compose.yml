@@ -110,6 +110,15 @@ services:
       - order-api
     restart: unless-stopped
 
+  demo-page:
+    image: nginx:alpine
+    ports:
+      - "8081:80"
+    volumes:
+      - ./demo:/usr/share/nginx/html
+    depends_on:
+      - order-api
+
 networks:
   default:
     driver: bridge

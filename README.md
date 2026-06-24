@@ -1,6 +1,6 @@
 # Incident Response & Reliability Engineering Lab
 
-A production-grade incident response training environment designed to simulate real-world reliability failures on a microservice order-processing platform. Built for SREs, platform engineers, and backend developers to practice detection, triage, root cause analysis, and remediation — all within a fully instrumented 11-service stack on your local machine.
+A production-grade incident response training environment designed to simulate real-world reliability failures on a microservice order-processing platform. Built for SREs, platform engineers, and backend developers to practice detection, triage, root cause analysis, and remediation — all within a fully instrumented 12-service stack on your local machine.
 
 ![Demo Page](screenshots/demo-page.png)
 
@@ -24,7 +24,7 @@ Modern distributed systems fail in predictable ways — resource saturation, ups
 
 The **Incident Response & Reliability Engineering Lab** provides:
 
-- **11-service microservice platform** — Order API (FastAPI), background worker, Redis (cache + queue), PostgreSQL (orders DB), simulated 3rd-party API, OpenTelemetry collector, Prometheus + Grafana, custom exporters, and a load generator
+- **12-service microservice platform** — Order API (FastAPI), background worker, Redis (cache + queue), PostgreSQL (orders DB), simulated 3rd-party API, OpenTelemetry collector, Prometheus + Grafana, custom exporters, load generator, and interactive demo page
 - **3 engineered failure modes** — Redis CPU saturation, external API latency SLO violations, 10x traffic surge
 - **Production observability** — Prometheus alert rules, Grafana dashboard (6 panels), OpenTelemetry distributed tracing, Prometheus metrics on every service
 - **Chaos scripts** — 4 tools to trigger and monitor failures (`redis-cpu-stress.py`, `latency-injector.sh`, `traffic-surge.py`, `redis-exporter.py`)
@@ -136,7 +136,7 @@ Swagger UI auto-generated from FastAPI — try the endpoints directly.
 ![API Docs](screenshots/api-docs.png)
 
 ### Running Services
-All 11 services running in Docker:
+All 12 services running in Docker:
 
 ```
 NAMES                                       STATUS                    PORTS
