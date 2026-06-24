@@ -5,8 +5,11 @@ import httpx
 import redis
 import psycopg2
 import psycopg2.extras
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from prometheus_client import Counter, Histogram, Gauge
+from prometheus_fastapi_instrumentator import Instrumentator
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -24,10 +27,27 @@ tracer_provider.add_span_processor(BatchSpanProcessor(otlp_exporter))
 trace.set_tracer_provider(tracer_provider)
 
 app = FastAPI(title="Order API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 FastAPIInstrumentor.instrument_app(app)
 HTTPXClientInstrumentor().instrument()
 RedisInstrumentor().instrument()
+
+# Prometheus custom metrics
+orders_created = Counter("orders_created_total", "Total orders created", ["status"])
+cache_hits = Counter("cache_hits_total", "Cache hit count")
+cache_misses = Counter("cache_misses_total", "Cache miss count")
+external_api_calls = Counter("external_api_calls_total", "Calls to external API", ["status"])
+order_duration = Histogram("order_processing_seconds", "Order processing time", buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0])
+queue_depth_gauge = Gauge("order_queue_depth", "Current Redis queue depth")
+
+# Instrumentator handles default HTTP metrics + /metrics endpoint
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 REDIS_HOST = os.getenv("REDIS_HOST", "redis")
 POSTGRES_DSN = os.getenv("POSTGRES_DSN", "dbname=orders user=postgres password=postgres host=postgres")
@@ -47,35 +67,9 @@ class OrderRequest(BaseModel):
     quantity: int = 1
 
 
-@app.on_event("startup")
-def startup():
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS orders (
-            id SERIAL PRIMARY KEY,
-            user_id VARCHAR(64),
-            product_id VARCHAR(64),
-            quantity INTEGER,
-            status VARCHAR(32) DEFAULT 'pending',
-            created_at TIMESTAMP DEFAULT NOW()
-        )
-    """)
-    conn.commit()
-    cur.close()
-    conn.close()
-
-
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-@app.get("/metrics")
-def metrics():
-    import prometheus_client
-    from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
-    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/products")
@@ -83,10 +77,17 @@ def list_products():
     cache_key = "products:list"
     cached = r.get(cache_key)
     if cached:
+        cache_hits.inc()
         return {"source": "cache", "products": eval(cached)}
 
+    cache_misses.inc()
     with tracer.start_as_current_span("list_products") as span:
+        external_api_calls.labels(status="request").inc()
         resp = httpx.get(f"{EXTERNAL_API_URL}/products", timeout=5)
+        if resp.status_code >= 400:
+            external_api_calls.labels(status="error").inc()
+        else:
+            external_api_calls.labels(status="success").inc()
         resp.raise_for_status()
         data = resp.json()
         r.setex(cache_key, 30, str(data))
@@ -99,13 +100,20 @@ def get_product(product_id: str):
     cache_key = f"product:{product_id}"
     cached = r.get(cache_key)
     if cached:
+        cache_hits.inc()
         return {"source": "cache", "product": eval(cached)}
 
+    cache_misses.inc()
     with tracer.start_as_current_span("get_product") as span:
         span.set_attribute("product.id", product_id)
+        external_api_calls.labels(status="request").inc()
         resp = httpx.get(f"{EXTERNAL_API_URL}/products/{product_id}", timeout=5)
         if resp.status_code == 404:
             raise HTTPException(404, "Product not found")
+        if resp.status_code >= 400:
+            external_api_calls.labels(status="error").inc()
+        else:
+            external_api_calls.labels(status="success").inc()
         resp.raise_for_status()
         data = resp.json()
         r.setex(cache_key, 60, str(data))
@@ -119,6 +127,7 @@ def create_order(order: OrderRequest):
         span.set_attribute("order.product_id", order.product_id)
         span.set_attribute("order.quantity", order.quantity)
 
+        start = time.time()
         conn = get_db()
         cur = conn.cursor()
         cur.execute(
@@ -131,6 +140,10 @@ def create_order(order: OrderRequest):
         conn.close()
 
         r.rpush("orders:pending", order_id)
+        order_duration.observe(time.time() - start)
+        orders_created.labels(status="pending").inc()
+        queue_depth_gauge.set(r.llen("orders:pending"))
+
         span.set_attribute("order.id", order_id)
         return {"order_id": order_id, "status": "pending"}
 

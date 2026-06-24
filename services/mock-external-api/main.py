@@ -1,7 +1,10 @@
 import os
 import time
 import random
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import Counter, Histogram
+from prometheus_fastapi_instrumentator import Instrumentator
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -17,7 +20,17 @@ tracer_provider.add_span_processor(BatchSpanProcessor(otlp_exporter))
 trace.set_tracer_provider(tracer_provider)
 
 app = FastAPI(title="Mock External API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 FastAPIInstrumentor.instrument_app(app)
+
+simulated_latency = Histogram("external_api_latency_seconds", "Simulated latency per request", buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0])
+simulated_errors = Counter("external_api_errors_total", "Simulated error count")
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 LATENCY_MS = int(os.getenv("EXTERNAL_API_LATENCY_MS", "0"))
 ERROR_RATE = float(os.getenv("EXTERNAL_API_ERROR_RATE", "0.0"))
@@ -35,8 +48,9 @@ PRODUCTS = [
 def get_products():
     if LATENCY_MS > 0:
         time.sleep(LATENCY_MS / 1000.0)
+        simulated_latency.observe(LATENCY_MS / 1000.0)
     if random.random() < ERROR_RATE:
-        from fastapi import HTTPException
+        simulated_errors.inc()
         raise HTTPException(500, "Simulated upstream error")
     return PRODUCTS
 
@@ -45,11 +59,11 @@ def get_products():
 def get_product(product_id: str):
     if LATENCY_MS > 0:
         time.sleep(LATENCY_MS / 1000.0)
+        simulated_latency.observe(LATENCY_MS / 1000.0)
     if random.random() < ERROR_RATE:
-        from fastapi import HTTPException
+        simulated_errors.inc()
         raise HTTPException(500, "Simulated upstream error")
     for p in PRODUCTS:
         if p["id"] == product_id:
             return p
-    from fastapi import HTTPException
     raise HTTPException(404, "Product not found")

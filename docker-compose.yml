@@ -68,6 +68,8 @@ services:
   redis-exporter:
     build: chaos
     entrypoint: ["python", "redis-exporter.py"]
+    ports:
+      - "9121:9121"
     depends_on:
       redis: { condition: service_healthy }
 

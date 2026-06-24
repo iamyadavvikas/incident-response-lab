@@ -6,9 +6,3 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
-
-  - name: Tempo
-    type: tempo
-    access: proxy
-    url: http://otel-collector:3200
-    uid: tempo

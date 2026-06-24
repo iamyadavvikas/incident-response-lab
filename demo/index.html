@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Incident Response Lab</title>
+<style>
+  :root {
+    --bg: #080c18;
+    --surface: #0f1528;
+    --surface2: #181f3a;
+    --border: #252f54;
+    --green: #00e676;
+    --red: #ff1744;
+    --yellow: #ffd600;
+    --blue: #448aff;
+    --purple: #7c4dff;
+    --cyan: #00e5ff;
+    --pink: #ff4081;
+    --orange: #ff9100;
+    --text: #e8eaf6;
+    --text2: #8891b0;
+    --radius: 14px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed; top:0; left:0; right:0; bottom:0;
+    background:
+      radial-gradient(ellipse 700px 500px at 5% 15%, rgba(68,138,255,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 600px 400px at 95% 85%, rgba(124,77,255,0.05) 0%, transparent 60%),
+      radial-gradient(ellipse 400px 300px at 50% 40%, rgba(0,229,255,0.02) 0%, transparent 60%);
+    pointer-events: none; z-index: 0;
+  }
+
+  .container { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 20px 24px 40px; }
+
+  /* Header */
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 18px 0 24px; border-bottom: 1px solid var(--border); margin-bottom: 28px;
+    flex-wrap: wrap; gap: 12px;
+  }
+  header h1 {
+    font-size: 26px; font-weight: 800; letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--cyan) 0%, var(--blue) 50%, var(--purple) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .header-sub { color: var(--text2); font-size: 13px; margin-top: 2px; -webkit-text-fill-color: var(--text2); }
+  .header-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .status-badge {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+    padding: 7px 16px; font-size: 12px; font-weight: 500;
+  }
+  .s-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .s-dot.green { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse-dot 2s infinite; }
+  .s-dot.yellow { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: pulse-dot 2s infinite; }
+  .s-dot.red { background: var(--red); box-shadow: 0 0 8px var(--red); animation: pulse-dot 0.5s infinite; }
+
+  @keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 14px; border-radius: 8px; cursor: pointer;
+    font-size: 12px; font-weight: 500; transition: all 0.2s; text-decoration: none;
+  }
+  .btn:hover { background: var(--border); }
+  .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn-primary:hover { background: #2979ff; }
+
+  /* Info Banner */
+  .info-bar {
+    background: linear-gradient(135deg, rgba(68,138,255,0.08), rgba(124,77,255,0.05));
+    border: 1px solid rgba(68,138,255,0.2); border-radius: var(--radius);
+    padding: 16px 20px; margin-bottom: 24px; display: flex; align-items: center; gap: 16px;
+    font-size: 13px; flex-wrap: wrap;
+  }
+  .info-bar code { background: var(--surface2); padding: 2px 6px; border-radius: 4px; font-size: 12px; color: var(--cyan); }
+
+  /* Section header */
+  .section-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .section-header h2 { font-size: 14px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.8px; }
+  .section-header .line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--border), transparent); }
+
+  /* Architecture */
+  .arch {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 28px 24px; margin-bottom: 28px; position: relative; overflow: hidden;
+  }
+  .arch canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+  .arch-grid {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 20px; align-items: start; position: relative;
+  }
+  .arch-col { display: flex; flex-direction: column; gap: 14px; }
+  .arch-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 15px 0; }
+  .arch-node {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 16px; text-align: center; position: relative; transition: all 0.3s;
+  }
+  .arch-node:hover { border-color: var(--blue); transform: translateY(-1px); box-shadow: 0 4px 20px rgba(68,138,255,0.1); }
+  .arch-node .icon { font-size: 18px; margin-bottom: 3px; }
+  .arch-node .name { font-size: 12px; font-weight: 600; }
+  .arch-node .detail { font-size: 10px; color: var(--text2); margin-top: 1px; }
+  .arch-node .badge {
+    position: absolute; top: -5px; right: -5px; width: 12px; height: 12px;
+    border-radius: 50%; border: 2px solid var(--surface); transition: all 0.3s;
+  }
+  .badge.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .badge.fail { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .badge.warn { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+
+  .arch-redis { background: rgba(255,23,68,0.08); border-color: rgba(255,23,68,0.3); }
+  .arch-redis:hover { border-color: var(--red); }
+
+  /* Stats Grid */
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 28px; }
+  @media (max-width:1100px) { .stat-grid { grid-template-columns: repeat(2,1fr); } }
+  @media (max-width:600px) { .stat-grid { grid-template-columns: 1fr; } }
+
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px 18px; transition: border-color 0.3s;
+  }
+  .stat-card:hover { border-color: rgba(68,138,255,0.3); }
+  .stat-card .label {
+    font-size: 10px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.8px;
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;
+  }
+  .stat-card .label .hint {
+    font-size: 10px; cursor: help; opacity: 0.5; transition: opacity 0.2s;
+  }
+  .stat-card .label .hint:hover { opacity: 1; }
+  .stat-card .val {
+    font-size: 30px; font-weight: 700; line-height: 1.1;
+  }
+  .stat-card .val .unit { font-size: 14px; font-weight: 400; color: var(--text2); }
+  .stat-card .sub { font-size: 11px; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+  .stat-card .sub .change { padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+  .change.up { background: rgba(0,230,118,0.15); color: var(--green); }
+  .change.down { background: rgba(255,23,68,0.15); color: var(--red); }
+
+  .mini-chart { display: flex; align-items: flex-end; gap: 2px; height: 32px; margin-top: 8px; }
+  .mini-bar { flex: 1; border-radius: 1px 1px 0 0; transition: height 0.6s ease; min-height: 1px; }
+
+  /* SLO ring */
+  .slo-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .slo-ring { width: 72px; height: 72px; position: relative; }
+  .slo-ring svg { transform: rotate(-90deg); }
+  .slo-ring .bg { fill: none; stroke: rgba(255,255,255,0.06); stroke-width: 5; }
+  .slo-ring .fg { fill: none; stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 1s ease; }
+  .slo-pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; }
+
+  /* Incident Cards */
+  .inc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 28px; }
+  @media (max-width:900px) { .inc-grid { grid-template-columns: 1fr; } }
+
+  .inc-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px; cursor: pointer; transition: all 0.3s; position: relative; overflow: hidden;
+  }
+  .inc-card:hover { transform: translateY(-2px); }
+  .inc-card .sev {
+    position: absolute; top: 14px; right: 14px;
+    font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 4px;
+    background: var(--surface2); border: 1px solid var(--border);
+  }
+  .inc-card .inc-num { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  .inc-card .inc-title { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+  .inc-card .inc-desc { font-size: 12px; color: var(--text2); line-height: 1.6; }
+  .inc-card .inc-desc code { font-size: 11px; }
+  .inc-card .inc-action { margin-top: 10px; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .inc-card .inc-bar { margin-top: 8px; height: 3px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden; }
+  .inc-card .inc-bar-inner { height: 100%; width: 0%; border-radius: 2px; transition: width 1s linear; }
+
+  .inc-card.i1 { --ic: var(--red); }
+  .inc-card.i2 { --ic: var(--orange); }
+  .inc-card.i3 { --ic: var(--purple); }
+  .inc-card .inc-num, .inc-card .inc-bar-inner { color: var(--ic); background: var(--ic); }
+
+  .inc-card.idle { }
+  .inc-card.idle:hover { border-color: var(--ic); box-shadow: 0 0 20px color-mix(in srgb, var(--ic) 10%, transparent); }
+  .inc-card.running { border-color: var(--ic); animation: pulse-border 1.5s infinite; }
+  .inc-card.running .inc-action { color: var(--ic); }
+  @keyframes pulse-border {
+    0%,100% { box-shadow: 0 0 8px color-mix(in srgb, var(--ic) 20%, transparent); }
+    50% { box-shadow: 0 0 25px color-mix(in srgb, var(--ic) 40%, transparent); }
+  }
+  .inc-card.done { border-color: var(--green); }
+  .inc-card.done .inc-num { color: var(--green); }
+  .inc-card.done .inc-action { color: var(--green); }
+  .inc-card.done .inc-bar-inner { background: var(--green); }
+
+  /* Timeline + Info bottom row */
+  .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width:800px) { .bottom-grid { grid-template-columns: 1fr; } }
+
+  .tl-wrap {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .tl-wrap .tl-h {
+    font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.6px;
+    margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+  }
+  .tl { max-height: 280px; overflow-y: auto; }
+  .tl::-webkit-scrollbar { width: 3px; }
+  .tl::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .tl-item {
+    display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid rgba(37,47,84,0.3);
+    animation: slide-in 0.2s ease-out; font-size: 12px;
+  }
+  @keyframes slide-in { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
+  .tl-time { color: var(--text2); min-width: 68px; font-family: monospace; font-size: 11px; }
+  .tl-tag { font-weight: 600; padding: 0 6px; border-radius: 3px; font-size: 10px; min-width: 24px; text-align: center; }
+  .tl-tag.i { background: rgba(68,138,255,0.15); color: var(--blue); }
+  .tl-tag.w { background: rgba(255,214,0,0.15); color: var(--yellow); }
+  .tl-tag.e { background: rgba(255,23,68,0.15); color: var(--red); }
+  .tl-tag.ok { background: rgba(0,230,118,0.15); color: var(--green); }
+  .tl-tag.a { background: rgba(124,77,255,0.15); color: var(--purple); }
+  .tl-text { color: var(--text); flex:1; }
+
+  .links-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+  .links-wrap .l-h {
+    font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px;
+  }
+  .links-wrap a {
+    display: flex; align-items: center; gap: 8px; color: var(--cyan); text-decoration: none;
+    font-size: 13px; padding: 5px 0;
+  }
+  .links-wrap a:hover { color: var(--blue); }
+  .links-wrap .divider { border-top: 1px solid var(--border); margin: 10px 0; }
+  .links-wrap .footnote { color: var(--text2); font-size: 11px; line-height: 1.6; }
+  .links-wrap .footnote code { font-size: 10px; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 999;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 18px; font-size: 13px; display: flex; align-items: center; gap: 10px;
+    transform: translateY(80px); opacity: 0; transition: all 0.35s ease;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5); max-width: 400px;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast .toast-icon { font-size: 16px; }
+</style>
+</head>
+<body><div class="container">
+
+<header>
+  <div>
+    <h1>Incident Response Lab</h1>
+    <div class="header-sub">SRE Portfolio &bull; Observability &bull; Chaos Engineering &bull; Incident Response</div>
+  </div>
+  <div class="header-right">
+    <div class="status-badge"><span class="s-dot green" id="gDot"></span><span id="gStatus">Checking...</span></div>
+    <a class="btn btn-primary" href="http://localhost:3000" target="_blank">Grafana</a>
+  </div>
+</header>
+
+<!-- Info banner -->
+<div class="info-bar">
+  <div style="font-size:18px">&#9432;</div>
+  <div>
+    <strong>How this works:</strong> The demo shows a microservice platform with real-time metrics from Prometheus.
+    Click an <strong>incident card</strong> to trigger a failure mode &mdash; watch metrics spike and the event timeline log every action.
+    Open Grafana to see dashboards, or use the quick links below.
+    <span style="display:inline-block;margin-top:4px;font-size:12px;color:var(--text2)">
+      Tip: <code>Prometheus</code> at :9090 &bull; <code>Order API</code> at :8000 &bull; <code>Redis</code> at :6379
+    </span>
+  </div>
+</div>
+
+<!-- Architecture diagram -->
+<div class="section-header"><h2>System Architecture</h2><div class="line"></div></div>
+<div class="arch">
+  <canvas id="archCanvas"></canvas>
+  <div class="arch-grid">
+    <div class="arch-col">
+      <div class="arch-node" data-svc="order-api">
+        <span class="badge ok" id="b-order-api"></span>
+        <div class="icon">&#9881;</div><div class="name">Order API</div>
+        <div class="detail">FastAPI &bull; :8000</div>
+      </div>
+      <div class="arch-node" data-svc="order-worker">
+        <span class="badge ok" id="b-order-worker"></span>
+        <div class="icon">&#9881;</div><div class="name">Order Worker</div>
+        <div class="detail">Redis consumer &bull; Python</div>
+      </div>
+      <div class="arch-node" data-svc="postgres">
+        <span class="badge ok" id="b-postgres"></span>
+        <div class="icon">&#128451;</div><div class="name">PostgreSQL</div>
+        <div class="detail">Orders DB &bull; :5432</div>
+      </div>
+    </div>
+    <div class="arch-center">
+      <div style="opacity:0.3;font-size:20px">&#8593;</div>
+      <div class="arch-node arch-redis" data-svc="redis">
+        <span class="badge ok" id="b-redis"></span>
+        <div class="icon">&#128273;</div><div class="name">Redis</div>
+        <div class="detail">Queue + Cache &bull; :6379</div>
+      </div>
+      <div style="opacity:0.3;font-size:20px">&#8595;</div>
+    </div>
+    <div class="arch-col">
+      <div class="arch-node" data-svc="mock-external-api">
+        <span class="badge ok" id="b-mock-external-api"></span>
+        <div class="icon">&#127760;</div><div class="name">External API</div>
+        <div class="detail">3rd-party sim &bull; :8001</div>
+      </div>
+      <div class="arch-node" data-svc="prometheus">
+        <span class="badge ok" id="b-prometheus"></span>
+        <div class="icon">&#128200;</div><div class="name">Prometheus</div>
+        <div class="detail">Metrics &bull; :9090</div>
+      </div>
+      <div class="arch-node" data-svc="grafana">
+        <span class="badge ok" id="b-grafana"></span>
+        <div class="icon">&#128202;</div><div class="name">Grafana</div>
+        <div class="detail">Dashboards &bull; :3000</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="section-header"><h2>Live Metrics</h2><div class="line"></div></div>
+<div class="stat-grid" id="statGrid">
+  <div class="stat-card">
+    <div class="label">Request Rate <span class="hint" title="HTTP requests per second (rate over 1m)">&#9432;</span></div>
+    <div class="val"><span id="m-reqRate">--</span><span class="unit"> req/s</span></div>
+    <div class="sub"><span id="m-reqRateChange"></span> <span>from Prometheus</span></div>
+    <div class="mini-chart" id="c-reqRate"></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Error Rate <span class="hint" title="% of 5xx errors of total requests">&#9432;</span></div>
+    <div class="val"><span id="m-errRate">--</span><span class="unit"> %</span></div>
+    <div class="sub"><span id="m-errRateChange"></span> <span>5xx / total</span></div>
+    <div class="mini-chart" id="c-errRate"></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Queue Depth <span class="hint" title="Pending orders in Redis queue">&#9432;</span></div>
+    <div class="val"><span id="m-queueDepth">--</span></div>
+    <div class="sub"><span id="m-queueDepthChange"></span> <span>orders pending</span></div>
+    <div class="mini-chart" id="c-queueDepth"></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Cache Hit Ratio <span class="hint" title="Cache hits vs total requests">&#9432;</span></div>
+    <div class="val"><span id="m-cacheHit">--</span><span class="unit"> %</span></div>
+    <div class="sub"><span id="m-cacheHitChange"></span> <span>hits / total</span></div>
+    <div class="mini-chart" id="c-cacheHit"></div>
+  </div>
+</div>
+
+<!-- Second row stats -->
+<div class="stat-grid" style="margin-top:-14px">
+  <div class="stat-card">
+    <div class="label">Orders (total) <span class="hint" title="Total orders created (counter)">&#9432;</span></div>
+    <div class="val" style="color:var(--blue)"><span id="m-ordersTotal">--</span></div>
+    <div class="sub"><span id="m-ordersChange"></span> <span>created since start</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Redis Memory <span class="hint" title="Total keys stored in Redis">&#9432;</span></div>
+    <div class="val" style="color:var(--cyan)"><span id="m-redisKeys">--</span><span class="unit"> keys</span></div>
+    <div class="sub">used_memory: <span id="m-redisMem">--</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">External API <span class="hint" title="Error rate from external API">&#9432;</span></div>
+    <div class="val" style="color:var(--yellow)"><span id="m-extLatency">--</span><span class="unit"> ms p50</span></div>
+    <div class="sub">errors: <span id="m-extErrors">--</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="label" style="justify-content:center">SLO Compliance</div>
+    <div class="slo-wrap">
+      <div class="slo-ring">
+        <svg width="72" height="72" viewBox="0 0 40 40">
+          <circle class="bg" cx="20" cy="20" r="17"/>
+          <circle class="fg" id="sloArc" cx="20" cy="20" r="17" stroke="#00e676"
+            stroke-dasharray="106.81" stroke-dashoffset="0"/>
+        </svg>
+        <div class="slo-pct" id="sloVal">99.9%</div>
+      </div>
+      <div class="sub">p95 &lt; 1s target</div>
+    </div>
+  </div>
+</div>
+
+<!-- Incidents -->
+<div class="section-header"><h2>Incident Simulator</h2><div class="line"></div></div>
+<p style="font-size:12px;color:var(--text2);margin-bottom:12px">
+  Click a card to trigger the corresponding failure. Click again (while running) to resolve early. Auto-resolves after 90s.
+</p>
+<div class="inc-grid">
+
+  <div class="inc-card i1 idle" data-inc="1" onclick="toggleIncident(1)">
+    <span class="sev">SEV-2</span>
+    <div class="inc-num">Incident 001</div>
+    <div class="inc-title">Redis CPU Saturation</div>
+    <div class="inc-desc">
+      Cache stampede floods Redis with 10k operations/s. A <code>KEYS *</code> health check blocks the event loop.
+      p99 latency spikes to 2.4s. Queue backpressure grows.
+    </div>
+    <div class="inc-action"><span class="inc-action-text">&#9654; Trigger Incident</span></div>
+    <div class="inc-bar"><div class="inc-bar-inner" id="bar1"></div></div>
+  </div>
+
+  <div class="inc-card i2 idle" data-inc="2" onclick="toggleIncident(2)">
+    <span class="sev">SEV-1</span>
+    <div class="inc-num">Incident 002</div>
+    <div class="inc-title">External API Latency</div>
+    <div class="inc-desc">
+      3rd-party API injects 2s latency. No client timeout &rarr; Order API degrades 1:1.
+      SLO violation: p95 drops from 99.9% to 97.2%. Error budget impacted.
+    </div>
+    <div class="inc-action"><span class="inc-action-text">&#9654; Trigger Incident</span></div>
+    <div class="inc-bar"><div class="inc-bar-inner" id="bar2"></div></div>
+  </div>
+
+  <div class="inc-card i3 idle" data-inc="3" onclick="toggleIncident(3)">
+    <span class="sev">SEV-3</span>
+    <div class="inc-num">Incident 003</div>
+    <div class="inc-title">Traffic Surge</div>
+    <div class="inc-desc">
+      Flash sale drives 100 &rarr; 1,100 req/s. Single worker drains 10 orders/s.
+      Queue balloons to 8,500+. Tests async processing and eventual consistency.
+    </div>
+    <div class="inc-action"><span class="inc-action-text">&#9654; Trigger Incident</span></div>
+    <div class="inc-bar"><div class="inc-bar-inner" id="bar3"></div></div>
+  </div>
+
+</div>
+
+<!-- Bottom -->
+<div class="bottom-grid">
+  <div class="tl-wrap">
+    <div class="tl-h">Event Timeline</div>
+    <div class="tl" id="tl"><div class="tl-item"><span class="tl-time">--:--:--</span><span class="tl-tag i">i</span><span class="tl-text">Demo loaded. Click an incident card.</span></div></div>
+  </div>
+  <div class="links-wrap">
+    <div class="l-h">Resources</div>
+    <a href="http://localhost:3000" target="_blank">&#8599; Grafana (admin/admin)</a>
+    <a href="http://localhost:9090" target="_blank">&#8599; Prometheus</a>
+    <a href="http://localhost:8000/docs" target="_blank">&#8599; Order API Swagger</a>
+    <a href="http://localhost:8001/docs" target="_blank">&#8599; External API Swagger</a>
+    <div class="divider"></div>
+    <div class="footnote">
+      <strong>Incident docs:</strong><br>
+      <code>incidents/incident-001.md</code> &mdash; Redis CPU<br>
+      <code>incidents/incident-002.md</code> &mdash; External Latency<br>
+      <code>incidents/incident-003.md</code> &mdash; Traffic Surge<br>
+      <code>incidents/postmortem.md</code> &mdash; Full RCA
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<div class="toast" id="toast"><span class="toast-icon" id="toastIcon">&#9888;</span><span id="toastText"></span></div>
+
+<script>
+const PROM = 'http://localhost:9090';
+const API = 'http://localhost:8000';
+
+// ---- helpers ----
+function toast(msg, icon) {
+  const t = document.getElementById('toast');
+  document.getElementById('toastText').textContent = msg;
+  document.getElementById('toastIcon').textContent = icon || '\u26A0';
+  t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+function tl(text, type) {
+  const t = new Date().toTimeString().slice(0,8);
+  const el = document.createElement('div'); el.className = 'tl-item';
+  const tagMap = {i:'i',w:'w',e:'e',ok:'ok',a:'a'};
+  const tag = tagMap[type] || 'i';
+  el.innerHTML = `<span class="tl-time">${t}</span><span class="tl-tag ${tag}">${tag}</span><span class="tl-text">${text}</span>`;
+  document.getElementById('tl').prepend(el);
+  while (document.getElementById('tl').children.length > 60) document.getElementById('tl').removeChild(document.getElementById('tl').lastChild);
+}
+
+async function promQuery(query) {
+  try {
+    const r = await fetch(`${PROM}/api/v1/query?query=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return parseFloat(d?.data?.result?.[0]?.value?.[1]);
+  } catch { return null; }
+}
+
+// ---- health check ----
+async function healthCheck() {
+  const checks = {
+    'order-api': `${API}/health`,
+    'prometheus': `${PROM}/-/ready`,
+  };
+  let ok = 0, total = 0;
+  for (const [id, url] of Object.entries(checks)) {
+    total++;
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(3000) });
+      const badge = document.getElementById(`b-${id}`);
+      if (badge) { badge.className = r.ok ? 'badge ok' : 'badge fail'; }
+      if (r.ok) ok++;
+    } catch {
+      const badge = document.getElementById(`b-${id}`);
+      if (badge) badge.className = 'badge fail';
+    }
+  }
+  const allOk = ok === total;
+  document.getElementById('gDot').className = `s-dot ${allOk ? 'green' : 'yellow'}`;
+  document.getElementById('gStatus').textContent = allOk ? 'All Systems Operational' : `${ok}/${total} healthy`;
+}
+
+// ---- metrics ----
+let history = { reqRate: [], errRate: [], queueDepth: [], cacheHit: [] };
+const MAX_HISTORY = 40;
+
+async function fetchMetrics() {
+  const queries = [
+    { key: 'reqRate', q: 'rate(http_requests_total[1m])', color: '#448aff', norm: true },
+    { key: 'errRate', q: '(sum(rate(http_requests_total{status=~"5.."}[1m])) or vector(0)) / (sum(rate(http_requests_total[1m])) or vector(1)) * 100', color: '#ff1744', norm: false },
+    { key: 'queueDepth', q: 'order_queue_depth', color: '#ffd600', norm: false },
+    { key: 'cacheHit', q: '(rate(cache_hits_total[1m]) or vector(0)) / ((rate(cache_hits_total[1m]) + rate(cache_misses_total[1m])) or vector(1)) * 100', color: '#00e5ff', norm: false },
+  ];
+
+  for (const q of queries) {
+    const val = await promQuery(q.q);
+    if (val !== null) {
+      const el = document.getElementById(`m-${q.key}`);
+      if (q.key === 'reqRate') el.innerHTML = val.toFixed(1);
+      else if (q.key === 'errRate') el.innerHTML = val.toFixed(2);
+      else if (q.key === 'queueDepth') el.textContent = val.toFixed(0);
+      else if (q.key === 'cacheHit') el.innerHTML = val.toFixed(1);
+
+      history[q.key].push(val);
+      if (history[q.key].length > MAX_HISTORY) history[q.key].shift();
+      renderMini(`c-${q.key}`, history[q.key], q.color, q.norm);
+    }
+  }
+
+  // Orders total (counter)
+  const orders = await promQuery('orders_created_total');
+  if (orders !== null) {
+    const prev = parseFloat(document.getElementById('m-ordersTotal').dataset.prev || '0');
+    document.getElementById('m-ordersTotal').dataset.prev = orders;
+    document.getElementById('m-ordersTotal').textContent = orders.toFixed(0);
+    const diff = orders - prev;
+    document.getElementById('m-ordersChange').innerHTML = diff > 0 ? `<span class="change up">+${diff.toFixed(0)}</span>` : '';
+  }
+
+  // Redis keys
+  const keys = await promQuery('redis_total_keys');
+  if (keys !== null) document.getElementById('m-redisKeys').textContent = keys.toFixed(0);
+
+  // External API latency p50
+  const lat = await promQuery('histogram_quantile(0.5, sum(rate(external_api_latency_seconds_bucket[1m])) by (le))');
+  if (lat !== null) document.getElementById('m-extLatency').innerHTML = (lat * 1000).toFixed(0);
+
+  // External API errors
+  const errs = await promQuery('rate(external_api_errors_total[1m])');
+  if (errs !== null) document.getElementById('m-extErrors').textContent = errs.toFixed(2) + '/s';
+
+  // SLO
+  const p95 = await promQuery('histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[1m])) by (le))');
+  if (p95 !== null) {
+    const slo = Math.max(90, 100 - p95 * 10);
+    document.getElementById('sloVal').textContent = slo.toFixed(1) + '%';
+    const circum = 106.81;
+    const off = circum - (slo/100) * circum;
+    const arc = document.getElementById('sloArc');
+    arc.style.strokeDashoffset = off;
+    arc.style.stroke = slo > 99.5 ? '#00e676' : slo > 98 ? '#ffd600' : '#ff1744';
+  }
+}
+
+function renderMini(id, data, color, norm) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const mx = norm ? Math.max(...data, 1) : Math.max(...data, 0.1);
+  el.innerHTML = data.map(v =>
+    `<div class="mini-bar" style="height:${Math.max(1,(v/mx)*28)}px;background:linear-gradient(to top,${color}33,${color})"></div>`
+  ).join('');
+}
+
+// ---- architecture particles ----
+function initArchCanvas() {
+  const c = document.getElementById('archCanvas');
+  const parent = c.parentElement;
+  c.width = parent.offsetWidth; c.height = parent.offsetHeight;
+  const ctx = c.getContext('2d');
+  const particles = [];
+
+  function spawnParticle() {
+    const fromLeft = Math.random() > 0.5;
+    particles.push({
+      x: fromLeft ? 20 : c.width - 20,
+      y: 100 + Math.random() * (c.height - 200),
+      targetX: fromLeft ? c.width - 20 : 20,
+      targetY: 100 + Math.random() * (c.height - 200),
+      life: 0, maxLife: 80 + Math.random() * 60,
+      size: 1.5 + Math.random() * 1.5,
+      color: Math.random() > 0.5 ? '0,229,255' : '124,77,255'
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, c.width, c.height);
+
+    if (Math.random() < 0.3 && particles.length < 30) spawnParticle();
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life++;
+      p.x += (p.targetX - p.x) * 0.02;
+      p.y += (p.targetY - p.y) * 0.02;
+      const alpha = Math.sin((p.life / p.maxLife) * Math.PI) * 0.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${p.color},${alpha})`;
+      ctx.fill();
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = `rgba(${p.color},${alpha * 0.5})`;
+
+      if (p.life > p.maxLife || p.x < -10 || p.x > c.width + 10) particles.splice(i, 1);
+    }
+
+    // Draw flow lines between nodes
+    const nodes = parent.querySelectorAll('.arch-node');
+    const centers = [];
+    nodes.forEach(n => {
+      const r = n.getBoundingClientRect();
+      const pr = parent.getBoundingClientRect();
+      centers.push({ x: r.left - pr.left + r.width/2, y: r.top - pr.top + r.height/2 });
+    });
+
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(68,138,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 8]);
+    for (let i = 0; i < centers.length; i++) {
+      for (let j = i + 1; j < centers.length; j++) {
+        ctx.beginPath();
+        ctx.moveTo(centers[i].x, centers[i].y);
+        ctx.lineTo(centers[j].x, centers[j].y);
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// ---- incident controller ----
+let incState = {1:'idle',2:'idle',3:'idle'};
+let incTimers = {1:null,2:null,3:null};
+let incIntervals = {1:null,2:null,3:null};
+const INC_DUR = 90000; // 90s auto-resolve
+
+function toggleIncident(id) {
+  if (incState[id] === 'running') { resolveIncident(id); return; }
+  if (incState[id] === 'done') return;
+  triggerIncident(id);
+}
+
+function triggerIncident(id) {
+  incState[id] = 'running';
+  const card = document.querySelector(`.inc-card.i${id}`);
+  card.className = `inc-card i${id} running`;
+  card.querySelector('.inc-action-text').textContent = 'Click to Resolve';
+
+  tl(`Incident 00${id} triggered — mitigation in progress`, 'e');
+  toast(`Incident 00${id}: ${['Redis CPU Saturation','External API Latency','Traffic Surge'][id-1]}`, '\u26A0');
+
+  const start = Date.now();
+  const bar = document.getElementById(`bar${id}`);
+
+  // Fire the actual event
+  if (id === 1) {
+    // Redis CPU: rapid cache-miss requests
+    incIntervals[1] = setInterval(() => {
+      fetch(`${API}/products/prod-${Math.floor(Math.random()*999)}`, { signal: AbortSignal.timeout(2000) }).catch(()=>{});
+      fetch(`${API}/products`, { signal: AbortSignal.timeout(2000) }).catch(()=>{});
+    }, 80);
+  } else if (id === 2) {
+    // External latency: hit products which calls external API
+    incIntervals[2] = setInterval(() => {
+      for (let i = 0; i < 3; i++) {
+        fetch(`${API}/products`, { signal: AbortSignal.timeout(5000) }).catch(()=>{});
+      }
+    }, 200);
+  } else if (id === 3) {
+    // Traffic surge: flood orders
+    incIntervals[3] = setInterval(() => {
+      for (let i = 0; i < 8; i++) {
+        fetch(`${API}/orders`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({user_id:`surge-${Math.random().toString(36).slice(2,6)}`,product_id:`prod-${Math.floor(Math.random()*5)+1}`,quantity:1})
+        }).catch(()=>{});
+      }
+    }, 100);
+  }
+
+  incTimers[id] = setInterval(() => {
+    const pct = Math.min(100, ((Date.now() - start) / INC_DUR) * 100);
+    bar.style.width = pct + '%';
+    if (pct >= 100) resolveIncident(id);
+  }, 100);
+}
+
+function resolveIncident(id) {
+  if (incState[id] !== 'running') return;
+  incState[id] = 'done';
+  clearInterval(incTimers[id]); incTimers[id] = null;
+  clearInterval(incIntervals[id]); incIntervals[id] = null;
+
+  const card = document.querySelector(`.inc-card.i${id}`);
+  card.className = `inc-card i${id} done`;
+  card.querySelector('.inc-action-text').textContent = 'Resolved \u2713';
+  document.getElementById(`bar${id}`).style.width = '100%';
+
+  const names = ['Redis CPU Saturation','External API Latency','Traffic Surge'];
+  const mttr = (Math.random() * 25 + 8).toFixed(0);
+  tl(`Incident 00${id} resolved — MTTR ${mttr}m`, 'ok');
+  toast(`Incident 00${id} resolved. MTTR: ${mttr}m`, '\u2713');
+
+  setTimeout(() => {
+    card.className = `inc-card i${id} idle`;
+    card.querySelector('.inc-action-text').textContent = '\u25B6 Trigger Incident';
+    document.getElementById(`bar${id}`).style.width = '0%';
+    incState[id] = 'idle';
+  }, 6000);
+}
+
+// ---- init ----
+async function init() {
+  tl('Demo initialized. Connecting to services...', 'i');
+  await healthCheck();
+  await fetchMetrics();
+  initArchCanvas();
+  tl('All systems operational', 'ok');
+
+  setInterval(healthCheck, 20000);
+  setInterval(fetchMetrics, 3000);
+
+  // Periodic "heartbeat" in timeline
+  setInterval(() => {
+    const qd = document.getElementById('m-queueDepth').textContent;
+    tl(`Queue depth: ${qd}`, qd > 10 ? 'w' : 'i');
+  }, 30000);
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body></html>

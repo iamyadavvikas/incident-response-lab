@@ -1,0 +1,13 @@
+NAMES                                       STATUS                    PORTS
+incident-response-lab-redis-exporter-1      Up 6 minutes              0.0.0.0:9121->9121/tcp, [::]:9121->9121/tcp
+incident-response-lab-mock-external-api-1   Up 6 minutes              0.0.0.0:8001->8001/tcp, [::]:8001->8001/tcp
+incident-response-lab-order-api-1           Up 6 minutes              0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+incident-response-lab-order-worker-1        Up 19 minutes             
+incident-response-lab-redis-1               Up 19 minutes (healthy)   0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp
+incident-response-lab-load-generator-1      Up 20 minutes             
+incident-response-lab-grafana-1             Up 20 minutes             0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
+incident-response-lab-postgres-exporter-1   Up 20 minutes             9187/tcp
+incident-response-lab-postgres-1            Up 20 minutes (healthy)   0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+incident-response-lab-prometheus-1          Up 20 minutes             0.0.0.0:9090->9090/tcp, [::]:9090->9090/tcp
+incident-response-lab-otel-collector-1      Up 20 minutes             0.0.0.0:4317-4318->4317-4318/tcp, [::]:4317-4318->4317-4318/tcp, 55678-55679/tcp
+tweak-minio                                 Up 20 minutes (healthy)   0.0.0.0:9001->9001/tcp, [::]:9001->9001/tcp, 0.0.0.0:9100->9000/tcp, [::]:9100->9000/tcp
