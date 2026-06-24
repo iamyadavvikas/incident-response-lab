@@ -1,0 +1,41 @@
+groups:
+  - name: incidents
+    rules:
+      - alert: HighRedisCPULoad
+        expr: rate(redis_cpu_sys_seconds_total[1m]) + rate(redis_cpu_user_seconds_total[1m]) > 0.8
+        for: 30s
+        labels:
+          severity: critical
+          incident: "001"
+        annotations:
+          summary: "Redis CPU > 80% for 30 seconds"
+          description: "Redis is under high CPU load. Check for slow queries or excessive throughput."
+
+      - alert: ExternalAPIHighLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service="mock-external-api"}[1m])) by (le)) > 1.0
+        for: 30s
+        labels:
+          severity: critical
+          incident: "002"
+        annotations:
+          summary: "External API p95 latency > 1s"
+          description: "The 3rd-party API latency exceeds the 1s SLO threshold."
+
+      - alert: HighErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[1m])) / sum(rate(http_requests_total[1m])) > 0.05
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Error rate > 5%"
+          description: "The API error rate is above acceptable threshold."
+
+      - alert: QueueDepthGrowing
+        expr: redis_queue_length > 100
+        for: 30s
+        labels:
+          severity: warning
+          incident: "003"
+        annotations:
+          summary: "Order queue depth > 100"
+          description: "The pending orders queue is growing. Worker may be falling behind."

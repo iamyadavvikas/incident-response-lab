@@ -1,0 +1,113 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  mock-external-api:
+    build: services/mock-external-api
+    ports:
+      - "8001:8001"
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      EXTERNAL_API_LATENCY_MS: "0"
+      EXTERNAL_API_ERROR_RATE: "0.0"
+
+  order-api:
+    build: services/api
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      REDIS_HOST: redis
+      POSTGRES_DSN: "dbname=orders user=postgres password=postgres host=postgres"
+      EXTERNAL_API_URL: http://mock-external-api:8001
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+
+  order-worker:
+    build: services/worker
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      REDIS_HOST: redis
+      POSTGRES_DSN: "dbname=orders user=postgres password=postgres host=postgres"
+      EXTERNAL_API_URL: http://mock-external-api:8001
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      WORKER_PROCESSING_TIME: "0.1"
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.110.0
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes:
+      - ./config/otel-collector/otel-config.yml:/etc/otel/config.yaml
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+
+  redis-exporter:
+    build: chaos
+    entrypoint: ["python", "redis-exporter.py"]
+    depends_on:
+      redis: { condition: service_healthy }
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    environment:
+      DATA_SOURCE_NAME: "postgresql://postgres:postgres@postgres:5432/orders?sslmode=disable"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    volumes:
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./config/prometheus/alerts.yml:/etc/prometheus/alerts.yml
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_INSTALL_PLUGINS: ""
+    volumes:
+      - ./config/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+      - ./config/grafana/dashboards:/etc/grafana/provisioning/dashboards
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+  load-generator:
+    image: alpine:3.19
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["apk add --no-cache curl > /dev/null 2>&1; while true; do curl -s http://order-api:8000/products > /dev/null 2>&1; curl -s -X POST http://order-api:8000/orders -H 'Content-Type: application/json' -d '{\"user_id\":\"user-'$(date +%s)'\",\"product_id\":\"prod-'$(shuf -i1-5 -n1)'\",\"quantity\":1}' > /dev/null 2>&1; sleep 0.1; done"]
+    depends_on:
+      - order-api
+    restart: unless-stopped
+
+networks:
+  default:
+    driver: bridge

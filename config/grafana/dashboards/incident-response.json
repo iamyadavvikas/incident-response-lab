@@ -1,0 +1,52 @@
+{
+  "title": "Incident Response Dashboard",
+  "uid": "incident-response",
+  "version": 1,
+  "schemaVersion": 36,
+  "timezone": "browser",
+  "panels": [
+    {
+      "title": "Request Rate",
+      "type": "graph",
+      "datasource": "Prometheus",
+      "targets": [{"expr": "sum(rate(http_requests_total[1m]))", "legendFormat": "req/s"}],
+      "gridPos": {"h": 6, "w": 8, "x": 0, "y": 0}
+    },
+    {
+      "title": "Error Rate",
+      "type": "graph",
+      "datasource": "Prometheus",
+      "targets": [{"expr": "sum(rate(http_requests_total{status=~\"5..\"}[1m])) / sum(rate(http_requests_total[1m])) * 100", "legendFormat": "Error %"}],
+      "gridPos": {"h": 6, "w": 8, "x": 8, "y": 0}
+    },
+    {
+      "title": "p95 Latency",
+      "type": "graph",
+      "datasource": "Prometheus",
+      "targets": [{"expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[1m])) by (le))", "legendFormat": "p95"}],
+      "gridPos": {"h": 6, "w": 8, "x": 16, "y": 0}
+    },
+    {
+      "title": "Redis CPU",
+      "type": "graph",
+      "datasource": "Prometheus",
+      "targets": [{"expr": "rate(redis_cpu_sys_seconds_total[1m]) + rate(redis_cpu_user_seconds_total[1m])", "legendFormat": "CPU cores"}],
+      "gridPos": {"h": 6, "w": 8, "x": 0, "y": 6}
+    },
+    {
+      "title": "Queue Depth",
+      "type": "graph",
+      "datasource": "Prometheus",
+      "targets": [{"expr": "redis_queue_length", "legendFormat": "pending orders"}],
+      "gridPos": {"h": 6, "w": 8, "x": 8, "y": 6}
+    },
+    {
+      "title": "Active Alerts",
+      "type": "alertlist",
+      "datasource": "Prometheus",
+      "gridPos": {"h": 6, "w": 8, "x": 16, "y": 6},
+      "show": "current"
+    }
+  ],
+  "tags": ["incident-response", "sre"]
+}
